@@ -48,7 +48,8 @@ const REB_FRACTION_DEN = 10;
 const REB_BUY_UNITS = 100_000_000n; // $100 rebuy
 
 // Churn scalps while flat.
-const CHURN_SIZE_UNITS = 200_000_000n; // $200, sent as two $100 orders
+const CHURN_SIZE_UNITS = 220_000_000n; // $220, sent as two $110 orders:
+// halves must stay above the $100 minimum even after fees and a stop-out.
 const CHURN_TP_BPS = 25;
 const CHURN_SL_BPS = -25;
 const CHURN_MAX_HOLD = 10; // bars
@@ -266,8 +267,16 @@ await runBars({
         s.lastChurnExit = s.barsSeen;
         if (heldQty > 0n) {
           const half = heldQty / 2n;
-          const qtys = half > 0n ? [half, heldQty - half] : [heldQty];
-          return sellOrders(state, qtys);
+          // Each half must clear the minimum notional; otherwise sell it
+          // all in one order (emptying the position is exempt).
+          if (
+            half > 0n &&
+            state.value(SYMBOL, half) >= CHUNK_MIN_VALUE &&
+            state.value(SYMBOL, heldQty - half) >= MIN_NOTIONAL
+          ) {
+            return sellOrders(state, [half, heldQty - half]);
+          }
+          return sellOrders(state, [heldQty]);
         }
         return [];
       }
